@@ -1,8 +1,4 @@
-const rawApiUrl = (import.meta.env.VITE_API_URL as string) || "https://seven-webs-taste.loca.lt" || "http://10.105.82.211:4000";
-// If we are on a network IP but the API URL is still localhost, override it
-export const API_BASE = (window.location.hostname !== "localhost" && rawApiUrl.includes("localhost"))
-  ? rawApiUrl.replace("localhost", window.location.hostname)
-  : rawApiUrl;
+export const API_BASE = (import.meta.env.VITE_API_URL as string) || "http://localhost:4000";
 
 export const checkConnectivity = async () => {
   console.log(`[Connectivity] Testing connection to ${API_BASE}/health`);
