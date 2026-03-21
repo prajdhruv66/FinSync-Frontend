@@ -29,11 +29,14 @@ export const signup = async (userId: string, pin: string, deviceId: string) => {
   }
 };
 
-export const addMoney = async (userId: string, amount: number) => {
+export const addMoney = async (userId: string, amount: number, token: string) => {
   try {
     const res = await fetch(`${API_BASE}/user/${userId}/add-money`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { 
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      },
       body: JSON.stringify({ amount }),
     });
     return res.json();
@@ -43,19 +46,24 @@ export const addMoney = async (userId: string, amount: number) => {
   }
 };
 
-export const getNotifications = async (userId: string) => {
+export const getNotifications = async (userId: string, token: string) => {
   try {
-    const res = await fetch(`${API_BASE}/user/${userId}/notifications`);
+    const res = await fetch(`${API_BASE}/user/${userId}/notifications`, {
+      headers: { "Authorization": `Bearer ${token}` }
+    });
     return res.json();
   } catch (err) {
     throw err;
   }
 };
 
-export const markNotificationsRead = async (userId: string) => {
+export const markNotificationsRead = async (userId: string, token: string) => {
   const res = await fetch(`${API_BASE}/user/${userId}/notifications/read`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" }
+    headers: { 
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${token}`
+    }
   });
   return res.json();
 };

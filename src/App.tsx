@@ -78,11 +78,17 @@ export default function App() {
     const poll = async () => {
       try {
         const { getNotifications } = await import("./services/api");
-        const notifs = await getNotifications(user.userId);
+        const notifs = await getNotifications(user.userId, user.token);
         
+        if (notifs.message === "Session expired or logged in elsewhere") {
+          toast("error", "Session Conflict", "Logged in from another device. Please sign in again.");
+          handleLogout();
+          return;
+        }
+
         // Show toasts for unread notifications and refresh profile
         let shouldRefresh = false;
-        notifs.forEach((n: any) => {
+        (notifs as any[]).forEach((n: any) => {
           if (!n.read && n.id.startsWith("notif_")) { 
             if (n.type === "credit") {
               toast("success", n.title, n.message);
@@ -92,8 +98,14 @@ export default function App() {
         });
 
         if (shouldRefresh) {
-          const res = await fetch(`${API_BASE}/user/${user.userId}/profile`);
+          const res = await fetch(`${API_BASE}/user/${user.userId}/profile`, {
+            headers: { "Authorization": `Bearer ${user.token}` }
+          });
           const data = await res.json();
+          if (res.status === 401) {
+            handleLogout();
+            return;
+          }
           if (res.ok) {
             setUser({ ...user, balance: data.balance });
             setRiskScore(data.riskScore);
@@ -114,8 +126,7 @@ export default function App() {
     if (!user) return;
     try {
       const { markNotificationsRead } = await import("./services/api");
-      await markNotificationsRead(user.userId);
-      // Optional: Refresh profile to clear any flags
+      await markNotificationsRead(user.userId, user.token);
     } catch (e) {
       console.error("Failed to clear notifications");
     }
@@ -279,7 +290,7 @@ export default function App() {
     if (!user) return;
     try {
       const { addMoney } = await import("./services/api");
-      const data = await addMoney(user.userId, amount);
+      const data = await addMoney(user.userId, amount, user.token);
       const u = { ...user, balance: data.newBalance };
       setUser(u);
       localStorage.setItem("user", JSON.stringify(u));
