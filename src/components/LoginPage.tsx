@@ -12,6 +12,9 @@ export function LoginPage({ onLogin, onSignup }: LoginPageProps) {
   const [error, setError] = useState("");
   const [isSignup, setIsSignup] = useState(false);
 
+  // Cross-tab check: If already logged in elsewhere, don't allow duplicate login flow
+  const hasActiveSession = !!localStorage.getItem("user");
+
   const submit = async () => {
     if (!userId || !pin) {
       setError("All fields required");
@@ -44,7 +47,14 @@ export function LoginPage({ onLogin, onSignup }: LoginPageProps) {
           </div>
         </div>
         <h1 className="login-title">{isSignup ? "Create Account" : "Welcome back"}</h1>
-        <p className="login-sub">AI-powered offline payments</p>
+        <p className="login-sub">{hasActiveSession ? "Session active in another tab" : "AI-powered offline payments"}</p>
+        
+        {hasActiveSession && !isSignup && (
+          <div className="info-banner" style={{ background: 'rgba(74, 158, 255, 0.1)', color: 'var(--primary)', padding: '12px', borderRadius: '8px', fontSize: '13px', marginBottom: '16px', border: '1px solid var(--primary)' }}>
+            ℹ️ You are already logged in on this device. Opening another session will invalidate the first one.
+          </div>
+        )}
+
         {error && <div className="error-banner">⚠ {error}</div>}
         <div className="field">
           <label>User ID</label>

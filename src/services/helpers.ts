@@ -7,14 +7,12 @@ export const generateDeviceId = (): string => {
 };
 
 export const generateId = (): string =>
-  "TXN-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6).toUpperCase();
+  "TXN-" + crypto.randomUUID().split("-")[0].toUpperCase() + "-" + Date.now().toString().slice(-6);
 
-export const generateHash = (data: string): string => {
-  let hash = 0;
-  for (let i = 0; i < data.length; i++) {
-    const ch = data.charCodeAt(i);
-    hash = (hash << 5) - hash + ch;
-    hash |= 0;
-  }
-  return Math.abs(hash).toString(16).toUpperCase();
+export const generateHash = async (data: string): Promise<string> => {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(data);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", bytes);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
 };

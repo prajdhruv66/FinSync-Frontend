@@ -2,9 +2,10 @@ import type { Transaction } from "../types";
 
 interface HistoryTabProps {
   transactions: Transaction[];
+  user: { userId: string } | null;
 }
 
-export function HistoryTab({ transactions }: HistoryTabProps) {
+export function HistoryTab({ transactions, user }: HistoryTabProps) {
   const sorted = [...transactions].sort((a, b) => b.timestamp - a.timestamp);
   return (
     <>
@@ -28,17 +29,32 @@ export function HistoryTab({ transactions }: HistoryTabProps) {
               </tr>
             </thead>
             <tbody>
-              {sorted.map((t) => (
-                <tr key={t.id}>
-                  <td className="txn-id">{t.id.slice(0, 16)}…</td>
-                  <td>{t.recipient}</td>
-                  <td className="txn-amount">₹{t.amount}</td>
-                  <td className="txn-time">{new Date(t.timestamp).toLocaleTimeString()}</td>
-                  <td>
-                    <span className={`pill ${t.status}`}>{t.status}</span>
-                  </td>
-                </tr>
-              ))}
+              {sorted.map((t) => {
+                const isReceived = t.recipient === "You" || t.recipient === user?.userId;
+                return (
+                  <tr key={t.id}>
+                    <td className="txn-id">{t.id.slice(0, 10)}…</td>
+                    <td>
+                      <span className={`pill ${isReceived ? "success" : "info"}`} style={{ marginRight: 8, padding: '2px 6px' }}>
+                        {isReceived ? "Recv" : "Sent"}
+                      </span>
+                      {t.recipient}
+                    </td>
+                    <td className="txn-amount" style={{ color: isReceived ? "#10b981" : "inherit" }}>
+                      {isReceived ? "+" : "-"}₹{t.amount}
+                    </td>
+                    <td className="txn-time">{new Date(t.timestamp).toLocaleTimeString()}</td>
+                    <td>
+                      <span className={`pill ${t.status}`} title={t.reason}>{t.status}</span>
+                      {t.reason && t.status === "failed" && (
+                        <div style={{ fontSize: '10px', color: '#ff4444', marginTop: '4px' }}>
+                          {t.reason}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

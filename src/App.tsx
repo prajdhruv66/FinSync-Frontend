@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type { User, Transaction, SyncResponse, ToastItem } from "./types";
 import { generateDeviceId, generateId, generateHash } from "./services/helpers";
 import { API_BASE } from "./services/api";
@@ -20,6 +20,13 @@ export default function App() {
   const [txnLimit, setTxnLimit] = useState<number>(500);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const syncLock = useRef(false);
+
+  const toast = useCallback((type: ToastItem["type"], title: string, msg: string) => {
+    const id = ++_toastId;
+    setToasts((t) => [...t, { id, type, title, msg }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+  }, []);
 
   // Init
   useEffect(() => {
@@ -27,20 +34,97 @@ export default function App() {
     if (savedUser) setUser(JSON.parse(savedUser));
     const savedTxns = localStorage.getItem("transactions");
     if (savedTxns) setTransactions(JSON.parse(savedTxns));
-    const handleOnline = () => setIsOnline(true);
+    
+    const handleOnline = () => {
+      setIsOnline(true);
+      // Auto-sync will be triggered by the isOnline state change in a separate effect
+    };
     const handleOffline = () => setIsOnline(false);
+    
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    
+    // Cross-tab session sync: Logout/Login in one tab affects all
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "user") {
+        if (!e.newValue) {
+          setUser(null);
+        } else {
+          setUser(JSON.parse(e.newValue));
+        }
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
+  // Auto-Sync when online
+  useEffect(() => {
+    if (isOnline && user && transactions.some(t => t.status === "pending")) {
+      console.log("📡 [Auto-Sync] Internet restored, starting sync...");
+      handleSync();
+    }
+  }, [isOnline, user]); // Only trigger on connectivity restoration or login
 
-  const toast = useCallback((type: ToastItem["type"], title: string, msg: string) => {
-    const id = ++_toastId;
-    setToasts((t) => [...t, { id, type, title, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+  // Notification Polling
+  useEffect(() => {
+    if (!user || !isOnline) return;
+    
+    const poll = async () => {
+      try {
+        const { getNotifications } = await import("./services/api");
+        const notifs = await getNotifications(user.userId);
+        
+        // Show toasts for unread notifications and refresh profile
+        let shouldRefresh = false;
+        notifs.forEach((n: any) => {
+          if (!n.read && n.id.startsWith("notif_")) { 
+            if (n.type === "credit") {
+              toast("success", n.title, n.message);
+              shouldRefresh = true;
+            }
+          }
+        });
+
+        if (shouldRefresh) {
+          const res = await fetch(`${API_BASE}/user/${user.userId}/profile`);
+          const data = await res.json();
+          if (res.ok) {
+            setUser({ ...user, balance: data.balance });
+            setRiskScore(data.riskScore);
+            setTxnLimit(data.allowedLimit);
+            if (data.newHistory || data.transactionHistory) {
+              saveTxns(data.newHistory || data.transactionHistory);
+            }
+          }
+        }
+      } catch (err) { /* Silently fail polling */ }
+    };
+
+    const interval = setInterval(poll, 10000); 
+    return () => clearInterval(interval);
+  }, [user, isOnline, toast]);
+
+  const handleClearNotifications = async () => {
+    if (!user) return;
+    try {
+      const { markNotificationsRead } = await import("./services/api");
+      await markNotificationsRead(user.userId);
+      // Optional: Refresh profile to clear any flags
+    } catch (e) {
+      console.error("Failed to clear notifications");
+    }
+  };
+
+  // Diagnostic check on load
+  useEffect(() => {
+    import("./services/api").then(({ checkConnectivity }) => {
+      checkConnectivity();
+    });
   }, []);
 
   const saveTxns = (txns: Transaction[]) => {
@@ -89,9 +173,11 @@ export default function App() {
   };
 
   // ── Create transaction (offline) ──
-  const createTransaction = (amount: number, recipient: string, note: string, pin: string) => {
+  const createTransaction = async (amount: number, recipient: string, note: string, pin: string) => {
     if (!user) return;
-    const raw = `${user.userId}:${amount}:${recipient}:${Date.now()}:${pin}`;
+    const now = Date.now();
+    const raw = `${user.userId}:${amount}:${recipient}:${now}:${pin}`;
+    const hash = await generateHash(raw);
     const txn: Transaction = {
       id: generateId(),
       userId: user.userId,
@@ -100,26 +186,35 @@ export default function App() {
       amount,
       recipient,
       note,
-      timestamp: Date.now(),
-      hash: generateHash(raw),
+      timestamp: now,
+      hash,
       status: "pending",
     };
     const next = [...transactions, txn];
     saveTxns(next);
-    toast("info", "Transaction queued", `₹${amount} → ${recipient} saved offline`);
+    
+    if (isOnline) {
+      console.log("⚡ [Fast-Sync] Online, syncing immediately...");
+      handleSync(next, pin); // Pass the PIN for immediate verification
+    } else {
+      toast("info", "Transaction queued", `₹${amount} → ${recipient} saved offline`);
+    }
   };
 
   // ── Sync ──
-  const handleSync = async () => {
+  const handleSync = async (overrideTxns?: Transaction[], providedPin?: string) => {
     if (!user || !isOnline) {
-      toast("error", "Offline", "Cannot sync without internet");
+      if (!overrideTxns) toast("error", "Offline", "Cannot sync without internet");
       return;
     }
-    const pending = transactions.filter((t) => t.status === "pending");
+    const currentTxns = overrideTxns || transactions;
+    const pending = currentTxns.filter((t) => t.status === "pending");
     if (!pending.length) {
-      toast("info", "Nothing to sync", "No pending transactions");
+      if (!overrideTxns) toast("info", "Nothing to sync", "No pending transactions");
       return;
     }
+    if (syncLock.current) return;
+    syncLock.current = true;
     setSyncing(true);
     try {
       const res = await fetch(`${API_BASE}/sync`, {
@@ -130,29 +225,66 @@ export default function App() {
           token: user.token,
           deviceId: user.deviceId,
           transactions: pending,
+          pin: providedPin, // Send PIN if available (e.g. from createTransaction)
         }),
       });
       const data: SyncResponse = await res.json();
       if (!res.ok) throw new Error("Sync failed");
-      // Update statuses
-      const updated = transactions.map((txn: Transaction) => {
-        const r = data.results.find((x: any) => x.id === txn.id);
-        return r ? { ...txn, status: r.status } : txn;
-      });
-      saveTxns(updated);
+      if (data.newHistory) {
+        // Merge backend history with any local state that might not be on server yet
+        const merged = [...data.newHistory];
+        currentTxns.forEach(local => {
+          if (!merged.find(m => m.id === local.id)) {
+            merged.push(local);
+          }
+        });
+        saveTxns(merged);
+      } else {
+        const updated = currentTxns.map((txn: Transaction) => {
+          const r = data.results.find((x: any) => x.id === txn.id);
+          return r ? { ...txn, status: r.status, reason: r.reason } : txn;
+        });
+        saveTxns(updated);
+      }
       setRiskScore(data.riskScore);
       setTxnLimit(data.newLimit);
       const u = { ...user, balance: data.newBalance };
       setUser(u);
       localStorage.setItem("user", JSON.stringify(u));
       setLastSynced(new Date());
-      const succeeded = data.results.filter((r: any) => r.status === "success").length;
-      const failed = data.results.filter((r: any) => r.status === "failed").length;
-      toast("success", "Sync complete", `✓ ${succeeded} success • ✗ ${failed} failed`);
-    } catch (e) {
-      toast("error", "Sync error", "Failed to reach server");
+      
+      if (data.results) {
+        const succeededResults = data.results.filter((r: any) => r.status === "success");
+        const succeeded = succeededResults.length;
+        const failed = data.results.filter((r: any) => r.status === "failed").length;
+        toast("success", "Sync complete", `✓ ${succeeded} success • ✗ ${failed} failed`);
+      } else {
+        toast("success", "Sync complete", "History refreshed from server");
+      }
+    } catch (e: any) {
+      if (e.message?.includes("401") || e.status === 401) {
+        toast("error", "Session Conflict", "Logged in elsewhere. Please sign in again.");
+        handleLogout();
+      } else {
+        toast("error", "Sync error", "Failed to reach server");
+      }
     } finally {
       setSyncing(false);
+      syncLock.current = false;
+    }
+  };
+
+  const handleAddMoney = async (amount: number) => {
+    if (!user) return;
+    try {
+      const { addMoney } = await import("./services/api");
+      const data = await addMoney(user.userId, amount);
+      const u = { ...user, balance: data.newBalance };
+      setUser(u);
+      localStorage.setItem("user", JSON.stringify(u));
+      toast("success", "Money Added", `₹${amount} added successfully!`);
+    } catch (e) {
+      toast("error", "Error", "Failed to add money");
     }
   };
 
@@ -168,17 +300,17 @@ export default function App() {
   const riskLevel =
     riskScore === null
       ? "N/A"
-      : riskScore > 0.8
+      : riskScore < 200
       ? "Low"
-      : riskScore > 0.5
+      : riskScore < 500
       ? "Medium"
       : "High";
   const riskColor =
     riskScore === null
       ? "#6b6b8a"
-      : riskScore > 0.8
+      : riskScore < 200
       ? "#22c55e"
-      : riskScore > 0.5
+      : riskScore < 500
       ? "#f59e0b"
       : "#ef4444";
 
@@ -270,10 +402,11 @@ export default function App() {
               onSync={handleSync}
               lastSynced={lastSynced}
               onNavigate={setActiveTab}
+              onAddMoney={handleAddMoney}
             />
           )}
           {activeTab === "send" && <SendTab onSubmit={createTransaction} txnLimit={txnLimit} />}
-          {activeTab === "history" && <HistoryTab transactions={transactions} />}
+          {activeTab === "history" && <HistoryTab transactions={transactions} user={user} />}
           {activeTab === "ai" && (
             <AITab
               riskScore={riskScore}
@@ -290,8 +423,21 @@ export default function App() {
       <div className="toast-stack">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.type}`}>
-            <div className="toast-title">{t.title}</div>
-            <div style={{ color: "var(--muted)" }}>{t.msg}</div>
+            <div className="toast-content">
+              <div className="toast-title">{t.title}</div>
+              <div style={{ color: "var(--muted)", fontSize: "14px" }}>{t.msg}</div>
+            </div>
+            {t.type === "success" && (
+              <button 
+                className="toast-ok" 
+                onClick={() => {
+                  handleClearNotifications();
+                  setToasts((prev) => prev.filter((x) => x.id !== t.id));
+                }}
+              >
+                OK
+              </button>
+            )}
           </div>
         ))}
       </div>

@@ -27,7 +27,7 @@ export function AITab({
         <div className="stat-card">
           <div className="stat-label">Risk Score</div>
           <div className="stat-value" style={{ color: riskColor }}>
-            {riskScore !== null ? (riskScore * 100).toFixed(1) + "%" : "Sync to calculate"}
+            {riskScore !== null ? (riskScore / 9).toFixed(1) + "%" : "Sync to calculate"}
           </div>
           <div className="stat-sub">
             Risk level: <strong style={{ color: riskColor }}>{riskLevel}</strong>
@@ -54,7 +54,7 @@ export function AITab({
           <p>Complete your first sync to generate AI-driven risk analysis and security insights.</p>
         ) : (
           <p>
-            Your current risk score of <strong>{(riskScore * 100).toFixed(1)}%</strong> indicates a{" "}
+            Your current risk score of <strong>{(riskScore / 9).toFixed(1)}%</strong> indicates a{" "}
             <strong>{riskLevel.toLowerCase()}</strong> risk profile. Based on your behavior, your offline
             transaction limit has been set to <strong>₹{txnLimit}</strong>. Maintain successful syncs to
             improve your score and limit.

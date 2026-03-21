@@ -12,6 +12,7 @@ interface OverviewTabProps {
   onSync: () => void;
   lastSynced: Date | null;
   onNavigate: (t: "overview" | "send" | "history" | "ai") => void;
+  onAddMoney: (amount: number) => void;
 }
 
 export function OverviewTab({
@@ -26,6 +27,7 @@ export function OverviewTab({
   onSync,
   lastSynced,
   onNavigate,
+  onAddMoney,
 }: OverviewTabProps) {
   return (
     <>
@@ -44,7 +46,7 @@ export function OverviewTab({
         <div className="stat-card">
           <div className="stat-label">AI Risk Score</div>
           <div className="stat-value" style={{ color: riskColor }}>
-            {riskScore !== null ? (riskScore * 100).toFixed(0) + "%" : "—"}
+            {riskScore !== null ? (riskScore / 9).toFixed(1) + "%" : "—"}
           </div>
           <div className="stat-sub">Risk: {riskLevel}</div>
           {riskScore !== null && (
@@ -52,7 +54,7 @@ export function OverviewTab({
               <div className="risk-bar-track" style={{ marginTop: 10 }}>
                 <div
                   className="risk-bar-fill"
-                  style={{ width: `${riskScore * 100}%`, background: riskColor }}
+                  style={{ width: `${riskScore / 9}%`, background: riskColor }}
                 />
               </div>
             </div>
@@ -82,6 +84,13 @@ export function OverviewTab({
             ) : (
               "⟳ Sync Now"
             )}
+          </button>
+          <button
+            className="btn btn-ghost btn-sm"
+            style={{ border: "1px dashed var(--border)" }}
+            onClick={() => onAddMoney(1000)}
+          >
+            + Add ₹1k (Sim)
           </button>
           <button className="btn btn-primary btn-sm" onClick={() => onNavigate("send")}>
             + Send

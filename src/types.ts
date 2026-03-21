@@ -16,6 +16,7 @@ export interface Transaction {
   timestamp: number;
   hash: string;
   status: "pending" | "success" | "failed";
+  reason?: string;
 }
 
 export interface SyncResult {
@@ -29,6 +30,7 @@ export interface SyncResponse {
   riskScore: number;
   newLimit: number;
   newBalance: number;
+  newHistory?: Transaction[];
 }
 
 export interface ToastItem {
