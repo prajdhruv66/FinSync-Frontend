@@ -80,15 +80,18 @@ export default function App() {
         const { getNotifications } = await import("./services/api");
         const notifs = await getNotifications(user.userId, user.token);
         
-        if (notifs.message === "Session expired or logged in elsewhere") {
-          toast("error", "Session Conflict", "Logged in from another device. Please sign in again.");
-          handleLogout();
+        if (!Array.isArray(notifs)) {
+          console.warn("[Polling] Notifs is not an array:", notifs);
+          if (notifs.message?.includes("Session") || notifs.message?.includes("expired") || notifs.message?.includes("token")) {
+            toast("error", "Session Conflict", "Logged in from another device. Please sign in again.");
+            handleLogout();
+          }
           return;
         }
 
         // Show toasts for unread notifications and refresh profile
         let shouldRefresh = false;
-        (notifs as any[]).forEach((n: any) => {
+        notifs.forEach((n: any) => {
           if (!n.read && n.id.startsWith("notif_")) { 
             if (n.type === "credit") {
               toast("success", n.title, n.message);
@@ -241,7 +244,12 @@ export default function App() {
         }),
       });
       const data: SyncResponse = await res.json();
-      if (!res.ok) throw new Error("Sync failed");
+      if (res.status === 401) {
+        toast("error", "Session Conflict", "Logged in elsewhere. Please sign in again.");
+        handleLogout();
+        return;
+      }
+      if (!res.ok) throw new Error((data as any).message || "Sync failed");
       if (data.newHistory) {
         // Merge backend history with any local state that might not be on server yet
         const merged = [...data.newHistory];
