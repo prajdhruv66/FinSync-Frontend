@@ -35,16 +35,16 @@ export default function App() {
     if (savedUser) setUser(JSON.parse(savedUser));
     const savedTxns = localStorage.getItem("transactions");
     if (savedTxns) setTransactions(JSON.parse(savedTxns));
-    
+
     const handleOnline = () => {
       setIsOnline(true);
       // Auto-sync will be triggered by the isOnline state change in a separate effect
     };
     const handleOffline = () => setIsOnline(false);
-    
+
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
-    
+
     // Cross-tab session sync: Logout/Login in one tab affects all
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "user") {
@@ -74,12 +74,12 @@ export default function App() {
   // Notification Polling
   useEffect(() => {
     if (!user || !isOnline) return;
-    
+
     const poll = async () => {
       try {
         const { getNotifications } = await import("./services/api");
         const notifs = await getNotifications(user.userId, user.token);
-        
+
         if (!Array.isArray(notifs)) {
           console.warn("[Polling] Notifs is not an array:", notifs);
           if (notifs.message?.includes("Session") || notifs.message?.includes("expired") || notifs.message?.includes("token")) {
@@ -92,7 +92,7 @@ export default function App() {
         // Show toasts for unread notifications and refresh profile
         let shouldRefresh = false;
         notifs.forEach((n: any) => {
-          if (!n.read && n.id.startsWith("notif_")) { 
+          if (!n.read && n.id.startsWith("notif_")) {
             if (n.type === "credit") {
               toast("success", n.title, n.message);
               shouldRefresh = true;
@@ -121,7 +121,7 @@ export default function App() {
       } catch (err) { /* Silently fail polling */ }
     };
 
-    const interval = setInterval(poll, 10000); 
+    const interval = setInterval(poll, 10000);
     return () => clearInterval(interval);
   }, [user, isOnline, toast]);
 
@@ -148,15 +148,23 @@ export default function App() {
   };
 
   // ── Login ──
-  const handleLogin = async (userId: string, pin: string) => {
+  const handleLogin = async (userId: string, pin: string, force = false): Promise<void> => {
     const deviceId = generateDeviceId();
     try {
       const res = await fetch(`${API_BASE}/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, pin, deviceId }),
+        body: JSON.stringify({ userId, pin, deviceId, force }),
       });
       const data = await res.json();
+
+      if (res.status === 409) {
+        if (window.confirm(data.message)) {
+          return handleLogin(userId, pin, true);
+        }
+        return;
+      }
+
       if (!res.ok) throw new Error(data.message || "Login failed");
       const u: User = { userId, token: data.token, deviceId, balance: data.balance };
       setUser(u);
@@ -207,7 +215,7 @@ export default function App() {
     };
     const next = [...transactions, txn];
     saveTxns(next);
-    
+
     if (isOnline) {
       console.log("⚡ [Fast-Sync] Online, syncing immediately...");
       handleSync(next, pin); // Pass the PIN for immediate verification
@@ -272,7 +280,7 @@ export default function App() {
       setUser(u);
       localStorage.setItem("user", JSON.stringify(u));
       setLastSynced(new Date());
-      
+
       if (data.results) {
         const succeededResults = data.results.filter((r: any) => r.status === "success");
         const succeeded = succeededResults.length;
@@ -321,18 +329,18 @@ export default function App() {
     riskScore === null
       ? "N/A"
       : riskScore < 200
-      ? "Low"
-      : riskScore < 500
-      ? "Medium"
-      : "High";
+        ? "Low"
+        : riskScore < 500
+          ? "Medium"
+          : "High";
   const riskColor =
     riskScore === null
       ? "#6b6b8a"
       : riskScore < 200
-      ? "#22c55e"
-      : riskScore < 500
-      ? "#f59e0b"
-      : "#ef4444";
+        ? "#22c55e"
+        : riskScore < 500
+          ? "#f59e0b"
+          : "#ef4444";
   return (
     <div className="dashboard">
       {/* Topbar */}
@@ -360,24 +368,23 @@ export default function App() {
         {isSidebarOpen && (
           <div className="sidebar-overlay" onClick={() => setIsSidebarOpen(false)} />
         )}
-        
+
         {/* Sidebar */}
         <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
           {(["overview", "send", "history", "ai"] as const)
             .map((tab) =>
-              ({
-                overview: { icon: "◈", label: "Overview" },
-                send: { icon: "↗", label: "Send Money" },
-                history: { icon: "◎", label: "History" },
-                ai: { icon: "⬡", label: "AI Insights" },
-              }[tab])
+            ({
+              overview: { icon: "◈", label: "Overview" },
+              send: { icon: "↗", label: "Send Money" },
+              history: { icon: "◎", label: "History" },
+              ai: { icon: "⬡", label: "AI Insights" },
+            }[tab])
             )
             .map(({ icon, label }, i) => (
               <button
                 key={i}
-                className={`nav-item ${
-                  activeTab === ["overview", "send", "history", "ai"][i] ? "active" : ""
-                }`}
+                className={`nav-item ${activeTab === ["overview", "send", "history", "ai"][i] ? "active" : ""
+                  }`}
                 onClick={() => {
                   setActiveTab(["overview", "send", "history", "ai"][i] as typeof activeTab);
                   setIsSidebarOpen(false);
@@ -454,8 +461,8 @@ export default function App() {
               <div style={{ color: "var(--muted)", fontSize: "14px" }}>{t.msg}</div>
             </div>
             {t.type === "success" && (
-              <button 
-                className="toast-ok" 
+              <button
+                className="toast-ok"
                 onClick={() => {
                   handleClearNotifications();
                   setToasts((prev) => prev.filter((x) => x.id !== t.id));
