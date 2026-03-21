@@ -280,13 +280,37 @@ html, body, #root {
 }
 .ai-insight strong { color: var(--teal); }
 
+/* ── Responsive Sidebar Toggle ── */
+.menu-btn {
+  display: none;
+  background: none; border: none; font-size: 24px; color: var(--text); cursor: pointer; padding: 4px;
+}
+.sidebar-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.7); backdrop-filter: blur(4px); z-index: 80;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
 @media (max-width: 900px) {
-  .sidebar { display: none; }
+  .menu-btn { display: block; margin-right: 12px; }
+  .topbar-brand { cursor: pointer; display: flex; align-items: center; }
+  
+  .sidebar {
+    position: fixed; left: 0; top: 0; height: 100vh; width: 280px;
+    z-index: 90; transform: translateX(-100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 20px 0 50px rgba(0,0,0,0.5);
+    border-right: 1px solid var(--border);
+    display: flex !important; /* Ensure it's flex when open */
+  }
+  .sidebar.open { transform: translateX(0); }
+  
   .balance-grid { grid-template-columns: 1fr 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .span2 { grid-column: span 1; }
   .content { padding: 20px 16px; }
 }
+
 @media (max-width: 600px) {
   .balance-grid { grid-template-columns: 1fr; }
   .sync-card { flex-direction: column; gap: 16px; }

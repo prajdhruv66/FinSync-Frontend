@@ -20,6 +20,7 @@ export default function App() {
   const [txnLimit, setTxnLimit] = useState<number>(500);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [lastSynced, setLastSynced] = useState<Date | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const syncLock = useRef(false);
 
   const toast = useCallback((type: ToastItem["type"], title: string, msg: string) => {
@@ -313,12 +314,12 @@ export default function App() {
       : riskScore < 500
       ? "#f59e0b"
       : "#ef4444";
-
   return (
     <div className="dashboard">
       {/* Topbar */}
       <header className="topbar">
-        <div className="topbar-brand">
+        <div className="topbar-brand" onClick={() => setIsSidebarOpen(!isSidebarOpen)}>
+          <button className="menu-btn">☰</button>
           <div className="topbar-logo">F</div>
           <span className="topbar-name">
             Fin<span>Sync</span>
@@ -336,8 +337,13 @@ export default function App() {
       </header>
 
       <div className="main-content">
+        {/* Sidebar Overlay */}
+        {isSidebarOpen && (
+          <div className="sidebar-overlay" onClick={() => setIsSidebarOpen(false)} />
+        )}
+        
         {/* Sidebar */}
-        <aside className="sidebar">
+        <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
           {(["overview", "send", "history", "ai"] as const)
             .map((tab) =>
               ({
@@ -353,9 +359,10 @@ export default function App() {
                 className={`nav-item ${
                   activeTab === ["overview", "send", "history", "ai"][i] ? "active" : ""
                 }`}
-                onClick={() =>
-                  setActiveTab(["overview", "send", "history", "ai"][i] as typeof activeTab)
-                }
+                onClick={() => {
+                  setActiveTab(["overview", "send", "history", "ai"][i] as typeof activeTab);
+                  setIsSidebarOpen(false);
+                }}
               >
                 <span className="nav-icon">{icon}</span> {label}
               </button>
