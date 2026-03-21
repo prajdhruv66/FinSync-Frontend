@@ -79,10 +79,11 @@ export default function App() {
       try {
         const { getNotifications } = await import("./services/api");
         const notifs = await getNotifications(user.userId, user.token);
-
+        
         if (!Array.isArray(notifs)) {
-          console.warn("[Polling] Notifs is not an array:", notifs);
+          console.log("[Polling] Result is not an array (likely error):", notifs);
           if (notifs.message?.includes("Session") || notifs.message?.includes("expired") || notifs.message?.includes("token")) {
+            console.warn("[Polling] Session conflict detected! Logging out...");
             toast("error", "Session Conflict", "Logged in from another device. Please sign in again.");
             handleLogout();
           }
@@ -157,7 +158,8 @@ export default function App() {
         body: JSON.stringify({ userId, pin, deviceId, force }),
       });
       const data = await res.json();
-
+      console.log(`[Login] Status: ${res.status}, Data:`, data);
+      
       if (res.status === 409) {
         if (window.confirm(data.message)) {
           return handleLogin(userId, pin, true);
